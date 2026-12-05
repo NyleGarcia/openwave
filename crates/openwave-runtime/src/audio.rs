@@ -1,3 +1,4 @@
+use crate::process::pw_cat_raw_flags;
 use crate::{
     meter::{CaptureReadiness, CaptureTap, PcmPeak, nonblocking},
     process::{CommandRunner, OwnedChild},
@@ -320,9 +321,7 @@ fn drain_pin(
         return Ok(());
     }
     let properties = serde_json::json!({"node.name":format!("openwave_keepalive_{name}"), "node.description":"OpenWave capture keepalive", "media.name":format!("OpenWave keepalive: {name}"), "application.name":"OpenWave", "node.dont-fallback":true, "node.dont-move":true, "node.dont-reconnect":true});
-    let args = vec![
-        // Without --raw, pw-cat may wrap stdout in a big-endian AU container.
-        "--raw".into(),
+    let mut args = vec![
         "--record".into(),
         "--target".into(),
         serial.into(),
@@ -338,6 +337,7 @@ fn drain_pin(
         properties.to_string(),
         "-".into(),
     ];
+    args.splice(0..0, pw_cat_raw_flags().iter().map(|f| f.to_string()));
     let mut child = OwnedChild::spawn("pw-cat", &args, Stdio::piped())?;
     tap.started(Instant::now(), Some(previous_flow))?;
     log::info!("Started capture keepalive for {name} (PID {})", child.id());

@@ -1,4 +1,5 @@
 use crate::process::OwnedChild;
+use crate::process::pw_cat_raw_flags;
 use openwave_core::{
     calibration::{self, GRACE_SECONDS, Metrics, RATE},
     model::{CalibrationToken, ErrorCode, OperationError, Result},
@@ -52,10 +53,10 @@ pub fn capture_raw(
     cancel: Arc<AtomicBool>,
 ) -> Result<Vec<u8>> {
     validate_capture(node_name, seconds, channels)?;
-    // --raw: without it, pw-cat may wrap stdout in a big-endian AU container.
-    let args = vec!["--raw".into(), "--record".into(), "--target".into(), node_name.into(), "--rate".into(), RATE.to_string(),
+    let mut args = vec!["--record".into(), "--target".into(), node_name.into(), "--rate".into(), RATE.to_string(),
         "--channels".into(), channels.to_string(), "--format".into(), "s16".into(), "--properties".into(),
         r#"{ "media.name": "openwave_calibration", "node.name": "openwave_calibration", "application.name": "OpenWave", "node.dont-reconnect": true, "node.dont-fallback": true, "node.dont-move": true }"#.into(), "-".into()];
+    args.splice(0..0, pw_cat_raw_flags().iter().map(|f| f.to_string()));
     capture_with(
         seconds,
         channels,

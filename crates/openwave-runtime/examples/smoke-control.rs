@@ -298,13 +298,10 @@ fn record(source: &str, file: &str, expected: f64) -> Result {
         .create_new(true)
         .open(file)?;
     let mut child = Command::new("timeout")
+        .args(["--signal=INT", "--kill-after=2", "10", "pw-cat"])
+        // Stdout must be headerless PCM on every PipeWire release.
+        .args(openwave_runtime::process::pw_cat_raw_flags())
         .args([
-            "--signal=INT",
-            "--kill-after=2",
-            "10",
-            "pw-cat",
-            // --raw keeps stdout headerless PCM; pw-cat may otherwise write AU (seen on PipeWire 1.6.11).
-            "--raw",
             "--record",
             "--format=f32",
             "--rate=48000",

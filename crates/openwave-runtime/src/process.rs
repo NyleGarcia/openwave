@@ -409,6 +409,43 @@ fn drain(
     Ok(false)
 }
 
+/// Flags that make `pw-cat --record ... -` write headerless PCM. Releases that
+/// offer `--raw` otherwise wrap stdout in a big-endian AU container; older ones
+/// (PipeWire 1.0) are headerless already and reject the flag.
+pub fn pw_cat_raw_flags() -> &'static [&'static str] {
+    static OFFERED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let offered = OFFERED.get().copied().or_else(|| {
+        let help = Command::new("pw-cat")
+            .arg("--help")
+            .stdin(Stdio::null())
+            .output()
+            .ok()?;
+        let offered = help_offers_raw(&help.stdout) || help_offers_raw(&help.stderr);
+        Some(*OFFERED.get_or_init(|| offered))
+    });
+    if offered == Some(true) {
+        &["--raw"]
+    } else {
+        &[]
+    }
+}
+fn help_offers_raw(help: &[u8]) -> bool {
+    String::from_utf8_lossy(help)
+        .split_whitespace()
+        .any(|word| word == "--raw")
+}
+
+#[cfg(test)]
+mod raw_flag_tests {
+    #[test]
+    fn raw_is_passed_only_when_help_lists_it() {
+        assert!(super::help_offers_raw(b"  -a, --raw    RAW mode\n"));
+        assert!(!super::help_offers_raw(
+            b"  -r, --record    Recording mode\n"
+        ));
+    }
+}
+
 pub struct OwnedChild {
     process: Process,
     stderr_stop: Arc<AtomicBool>,

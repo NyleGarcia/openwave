@@ -1,4 +1,5 @@
 use crate::process::OwnedChild;
+use crate::process::pw_cat_raw_flags;
 use openwave_core::model::{NodeIdentity, OperationError, Result};
 use std::{
     collections::{HashMap, HashSet},
@@ -476,9 +477,7 @@ fn meter_reader(
     spawner: ReaderSpawner,
 ) -> Result<()> {
     let props = serde_json::json!({"node.name": format!("openwave_meter_{}", target.key), "node.description": format!("OpenWave level meter ({})", target.key), "application.name":"OpenWave", "media.name":format!("OpenWave meter: {}", target.key), "node.dont-fallback":true, "node.dont-reconnect":true, "node.dont-move":true, "stream.capture.sink": !target.raw});
-    let args = vec![
-        // Without --raw, pw-cat may wrap stdout in a big-endian AU container.
-        "--raw".into(),
+    let mut args = vec![
         "--record".into(),
         "--target".into(),
         target.identity.object_serial.clone(),
@@ -494,6 +493,7 @@ fn meter_reader(
         "s16".into(),
         "-".into(),
     ];
+    args.splice(0..0, pw_cat_raw_flags().iter().map(|f| f.to_string()));
     let result = (|| -> Result<()> {
         if cancel.load(Ordering::Acquire) {
             return Ok(());
