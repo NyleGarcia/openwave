@@ -299,6 +299,16 @@ pub(super) fn initiating_caller(
     Ok(caller)
 }
 
+/// Whether a command line could be an OpenWave worker, native or legacy.
+fn names_openwave(args: &[String]) -> bool {
+    args.iter().any(|arg| {
+        arg.contains("wavexlr")
+            || Path::new(arg)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("openwave"))
+    })
+}
 fn process_owners(
     paths: &RuntimePaths,
     snapshot: Option<&InstallationSnapshot>,
@@ -349,6 +359,11 @@ fn process_owners(
         let exe = match fs::read_link(root.join("exe")) {
             Ok(exe) => exe,
             Err(e) if missing(&e) && !root.exists() => continue,
+            // A process holding capabilities we lack (`systemd --user`) hides
+            // its executable even from its own user.
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied && !names_openwave(&args) => {
+                continue;
+            }
             Err(e) => {
                 return Err(error(format!(
                     "Cannot verify same-user PID {pid} executable: {e}"
@@ -806,6 +821,21 @@ mod caller_tests {
         (paths, snapshot)
     }
 
+    #[test]
+    fn only_openwave_command_lines_need_a_readable_executable() {
+        let args = |line: &str| line.split(' ').map(String::from).collect::<Vec<_>>();
+        for line in [
+            "openwave",
+            "/usr/local/bin/openwave-daemon",
+            "sh /usr/bin/openwave",
+            "python3 -m wavexlr.daemon",
+        ] {
+            assert!(names_openwave(&args(line)), "{line}");
+        }
+        for line in ["/usr/lib/systemd/systemd --user", "(sd-pam)"] {
+            assert!(!names_openwave(&args(line)), "{line}");
+        }
+    }
     #[test]
     fn initiating_identity_requires_exact_executable_and_login_uid() {
         let uid = rustix::process::geteuid().as_raw();
